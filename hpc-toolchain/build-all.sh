@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# One-command build of the DIAR HPC stack from the sources bundled here:
+#   customized SST core 11.0.0 -> SST elements with the customized Ember
+#   -> BookSim SST elements (sst-main / sst-piar, native four-cycle variant)
+#   -> hpc-runtime.json.
+#
+#   ./build-all.sh --prefix DIR [--jobs N] [--python-config PATH]
+#
+# Run ./preflight.sh first. Needs gcc/g++, OpenMPI (mpicc/mpicxx), autotools,
+# python3 + headers. Takes ~30-60 min. Everything is written under DIR; the
+# repository is not modified.
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd); REPO=$(cd "$HERE/.." && pwd)
+PREFIX=""; JOBS=$(nproc 2>/dev/null || echo 4); PYCFG=""
+while [ $# -gt 0 ]; do case "$1" in
+  --prefix) PREFIX=$2; shift 2;; --jobs) JOBS=$2; shift 2;;
+  --python-config) PYCFG=$2; shift 2;;
+  -h|--help) sed -n '2,12p' "$0"; exit 0;; *) echo "unknown option $1"; exit 2;; esac; done
+[ -n "$PREFIX" ] || { echo "--prefix DIR is required"; exit 2; }
+PREFIX=$(mkdir -p "$PREFIX" && cd "$PREFIX" && pwd)
+[ -n "$PYCFG" ] || PYCFG=$(command -v python3-config || true)
+[ -n "$PYCFG" ] || { echo "python3-config not found; pass --python-config"; exit 2; }
+PYV=$("$PYCFG" --prefix)/bin/python3; [ -x "$PYV" ] || PYV=$(command -v python3)
+"$PYV" -c 'import sys; sys.exit(0 if (3,6)<=sys.version_info[:2]<=(3,10) else 1)' || { echo "Python at $PYCFG is $("$PYV" -c 'import sys;print("%d.%d"%sys.version_info[:2])'); SST 11.0.0 needs 3.6-3.10. Pass --python-config of a 3.10 install."; exit 2; }
+for t in mpicc mpicxx autoconf automake libtoolize make g++; do command -v $t >/dev/null || { echo "missing: $t (run ./preflight.sh)"; exit 2; }; done
+SRC=$PREFIX/src; LOG=$PREFIX/logs; mkdir -p "$SRC" "$LOG"
+step(){ printf '\n==> %s\n' "$*"; }
+run(){ local log=$1; shift; "$@" > "$LOG/$log" 2>&1 || { echo "FAILED: see $LOG/$log"; tail -20 "$LOG/$log"; exit 1; }; }
+
+step "1/4 SST core (customized) -> $PREFIX/sst"
+if [ ! -x "$PREFIX/sst/bin/sst" ]; then
+  rm -rf "$SRC/sst-core"; tar xzf "$HERE/sst-core-src.tar.gz" -C "$SRC"
+  ( cd "$SRC/sst-core" && run core-configure.log ./configure --prefix="$PREFIX/sst" \
+        --with-python="$PYCFG" MPICC=mpicc MPICXX=mpicxx
+    run core-make.log make -j"$JOBS"; run core-install.log make install )
+else echo "already built, skipping"; fi
+
+step "2/4 SST elements + customized Ember -> $PREFIX/sst"
+if [ ! -f "$PREFIX/sst/lib/sst-elements-library/libember.so" ]; then
+  rm -rf "$SRC/sst-elements"; tar xzf "$HERE/sst-elements-src.tar.gz" -C "$SRC"
+  E="$SRC/sst-elements/src/sst/elements/ember"
+  cp -r "$HERE/ember-foreground/." "$E/"
+  # register the two new translation units in libember_la_SOURCES
+  python3 - "$E/Makefile.am" <<'PY'
+import sys,re
+p=sys.argv[1]; s=open(p).read()
+if 'foreground_stop.cc' not in s:
+    s=s.replace('\tembermemoryev.h \\\n','\tembermemoryev.h \\\n\tforeground_stop.h \\\n\tforeground_stop.cc \\\n',1)
+if 'emberwindowedpermutation.cc' not in s:
+    s=s.replace('\tmpi/motifs/emberlulesh.cc \\\n','\tmpi/motifs/emberlulesh.cc \\\n\tmpi/motifs/windowedpermutation.h \\\n\tmpi/motifs/emberwindowedpermutation.h \\\n\tmpi/motifs/emberwindowedpermutation.cc \\\n',1)
+assert 'foreground_stop.cc' in s and 'emberwindowedpermutation.cc' in s, 'Makefile.am anchors not found'
+open(p,'w').write(s)
+PY
+  ( cd "$SRC/sst-elements" && LIBTOOL=$(command -v libtoolize) run elements-autogen.log ./autogen.sh
+    PATH="$PREFIX/sst/bin:$PATH" run elements-configure.log ./configure --prefix="$PREFIX/sst" \
+        --with-sst-core="$PREFIX/sst" --with-python="$PYCFG"
+    run elements-make.log make -j"$JOBS"; run elements-install.log make install )
+else echo "already built, skipping"; fi
+[ "$(nm -DC "$PREFIX/sst/lib/sst-elements-library/libember.so" | grep -c EmberWindowedPermutation)" -gt 0 ] || { echo "libember.so lacks EmberWindowedPermutation"; exit 1; }
+
+step "3/4 BookSim SST elements (native four-cycle) -> $PREFIX/booksim"
+mkdir -p "$PREFIX/booksim"
+run booksim-main.log python3 "$HERE/build-booksim-element.py" "$REPO/sst-main" DGB_ON \
+    "$PREFIX/booksim/main/libbooksim2.so" --sst-config "$PREFIX/sst/bin/sst-config" --jobs "$JOBS"
+run booksim-piar.log python3 "$HERE/build-booksim-element.py" "$REPO/sst-piar" "" \
+    "$PREFIX/booksim/piar/libbooksim2.so" --sst-config "$PREFIX/sst/bin/sst-config" --jobs "$JOBS"
+
+step "4/4 hpc-runtime.json -> $PREFIX/hpc-runtime.json"
+PYLIB=$("$PYCFG" --prefix)/lib; MPILIB=$(dirname "$(command -v mpicc)")/../lib
+python3 - "$PREFIX" "$PYLIB" "$MPILIB" <<'PY'
+import json,sys,os
+P,PYLIB,MPILIB=sys.argv[1:]
+fam=lambda b: dict(sst_executable=f"{P}/sst/bin/sst", elements_libdir=f"{P}/sst/lib/sst-elements-library",
+    ember_lib=f"{P}/sst/lib/sst-elements-library/libember.so", booksim_lib=f"{P}/booksim/{b}/libbooksim2.so",
+    python_paths=[f"{P}/src/sst-elements/src/sst/elements/ember/test"],
+    ld_library_paths=[d for d in (os.path.realpath(MPILIB),PYLIB) if os.path.isdir(d)])
+json.dump(dict(description="generated by hpc-toolchain/build-all.sh (single core/elements install, two BookSim libraries)",
+    families=dict(main=fam('main'),piar=fam('piar')), algorithms={}), open(f"{P}/hpc-runtime.json","w"), indent=1)
+PY
+echo "wrote $PREFIX/hpc-runtime.json"
+
+cat <<EOF
+
+Done. Next:
+  python3 scripts/fig10.py --runtime $PREFIX/hpc-runtime.json --output <new-dir> --jobs <N> --timeout 86400
+(see scripts/README.md "HPC: Figure 10")
+EOF

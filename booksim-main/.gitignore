@@ -1,0 +1,13 @@
+*~
+\#*#
+._*
+.Apple*
+.DS_Store
+
+# SST Generated Files
+.deps/
+.libs/
+.dirstamp
+*.in
+*.la
+*.lo

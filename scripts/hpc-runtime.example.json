@@ -1,0 +1,31 @@
+{
+  "description": "Template for manual installs: replace the absolute placeholders with the paths of the customized SST/Ember stack built from hpc-toolchain/ (hpc-toolchain/build-all.sh generates an equivalent file automatically). DIAR's T=25 is injected by the runner via the BOOKSIM_DIAR_TH environment variable, so the 'algorithms' override below is OPTIONAL -- only for users who maintain a separate DIAR build; leaving 'algorithms' empty runs DIAR on the main family.",
+  "families": {
+    "main": {
+      "sst_executable": "/YOUR/SST_MAIN/bin/sst",
+      "elements_libdir": "/YOUR/SST_MAIN/lib/sst-elements-library",
+      "ember_lib": "/YOUR/CUSTOM_EMBER_MAIN/libember.so",
+      "booksim_lib": "/YOUR/BOOKSIM_MAIN/libbooksim2.so",
+      "python_paths": ["/YOUR/EMBER_MAIN/test"],
+      "ld_library_paths": ["/YOUR/MPI/lib", "/YOUR/PYTHON/lib"]
+    },
+    "piar": {
+      "sst_executable": "/YOUR/SST_PIAR/bin/sst",
+      "elements_libdir": "/YOUR/SST_PIAR/lib/sst-elements-library",
+      "ember_lib": "/YOUR/CUSTOM_EMBER_PIAR/libember.so",
+      "booksim_lib": "/YOUR/BOOKSIM_PIAR/libbooksim2.so",
+      "python_paths": ["/YOUR/EMBER_PIAR/test"],
+      "ld_library_paths": ["/YOUR/MPI/lib", "/YOUR/PYTHON/lib"]
+    }
+  },
+  "algorithms": {
+    "DIAR": {
+      "sst_executable": "/YOUR/SST_MAIN/bin/sst",
+      "elements_libdir": "/YOUR/SST_MAIN/lib/sst-elements-library",
+      "ember_lib": "/YOUR/CUSTOM_EMBER_T25_MAIN/libember.so",
+      "booksim_lib": "/YOUR/BOOKSIM_T25_MAIN/libbooksim2.so",
+      "python_paths": ["/YOUR/EMBER_MAIN/test"],
+      "ld_library_paths": ["/YOUR/MPI/lib", "/YOUR/PYTHON/lib"]
+    }
+  }
+}

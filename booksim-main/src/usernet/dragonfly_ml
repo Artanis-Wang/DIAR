@@ -1,0 +1,137 @@
+// $Id$
+
+// Copyright (c) 2007-2015, Trustees of The Leland Stanford Junior University
+// All rights reserved.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are met:
+//
+// Redistributions of source code must retain the above copyright notice, this
+// list of conditions and the following disclaimer.
+// Redistributions in binary form must reproduce the above copyright notice,
+// this list of conditions and the following disclaimer in the documentation
+// and/or other materials provided with the distribution.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+// AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+// IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+// ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+// LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+// CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+// SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+// INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+// CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+// ARISING I ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+// POSSIBILITY OF SUCH DAMAGE.
+
+// Dragonfly
+//
+
+// NETWORK PARAMETERS
+vc_buf_size = 32;
+global_vc_buf_size = 256;
+
+wait_for_tail_credit = 0;
+
+//
+// Router architecture
+//
+//vc_allocator = separable_input_first; 
+//vc_allocator = select; 
+//sw_allocator = separable_input_first;
+//sw_allocator = select;
+vc_allocator = islip;
+sw_allocator = islip;
+alloc_iters  = 4;
+priority = none;
+//priority = age;
+
+
+credit_delay   = 0;
+routing_delay  = 1;
+vc_alloc_delay = 1;
+sw_alloc_delay = 1;
+st_final_delay = 1;
+speculative = 0;
+
+input_speedup     = 1;
+output_speedup    = 1;
+internal_speedup  = 2.0;
+
+warmup_periods = 3; //Dynamic: 10
+sim_count      = 3;
+max_samples    = 10; //10
+
+sample_period  = 1000; //1000, Dynamic: 3000
+
+// ROUTING
+//routing_function = min;
+// routing_function = valn;
+//routing_function = par;
+//routing_function = par_inflight_avg;
+//routing_function = ugal;
+//routing_function = ugal_ideal;
+//routing_function = pb;
+routing_function = riar;
+
+
+//routing_function = ugal_inflight;
+//routing_function = ugal_inflight_avg;
+//routing_function = qrouting_source;
+//routing_function = dgb;
+
+
+
+num_vcs     = 4;
+
+// TRAFFIC
+//traffic      	= uniform;
+//traffic	= bad_dragon;
+traffic 	= randperm;
+//traffic	= uniform_half;
+//traffic   = mixed; 
+//traffic = bitrev
+
+
+
+perm_seed	= 0;
+
+// FOR DYNAMIC TRAFFIC
+//traffic1	= uniform;
+// traffic2	= bad_dragon;
+
+//traffic1	= bad_dragon;
+//traffic2	= uniform;
+
+//traffic_change_time = 3000;
+
+
+injection_rate = 0.65;
+packet_size = 1;
+injection_rate_uses_flits=1;
+
+topology = dragonflynew;
+
+k  = 4;
+n  = 1;
+
+watch_out=-;
+
+// classes = 3
+
+// outputFileDir = fig0;
+//n_piggyback = 10;
+
+// Output Files
+outputFileDir = mix;
+
+//CAUTION: Recommended value is 500
+latency_thres = 5000.0;
+
+
+cutRate = 0.5;
+mixedType = 0;
+
+isRoutingDecoupled = 0;
+
+RIAR_TH = 40;

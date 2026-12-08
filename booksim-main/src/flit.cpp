@@ -1,0 +1,188 @@
+// $Id$
+
+/*
+ Copyright (c) 2007-2015, Trustees of The Leland Stanford Junior University
+ All rights reserved.
+
+ Redistribution and use in source and binary forms, with or without
+ modification, are permitted provided that the following conditions are met:
+
+ Redistributions of source code must retain the above copyright notice, this 
+ list of conditions and the following disclaimer.
+ Redistributions in binary form must reproduce the above copyright notice, this
+ list of conditions and the following disclaimer in the documentation and/or
+ other materials provided with the distribution.
+
+ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+ WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE 
+ DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+ (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+ LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*/
+
+/*flit.cpp
+ *
+ *flit struct is a flit, carries all the control signals that a flit needs
+ *Add additional signals as necessary. Flits has no concept of length
+ *it is a singluar object.
+ *
+ *When adding objects make sure to set a default value in this constructor
+ */
+
+#include "booksim.hpp"
+#include "flit.hpp"
+
+stack<Flit *> Flit::_all;
+stack<Flit *> Flit::_free;
+
+ostream& operator<<( ostream& os, const Flit& f )
+{
+  os << "  Flit ID: " << f.id << " (" << &f << ")" 
+     << " Packet ID: " << f.pid
+     << " Type: " << f.type 
+     << " Head: " << f.head
+     << " Tail: " << f.tail << endl;
+  os << "  Source: " << f.src << "  Dest: " << f.dest << " Intm: "<<f.intm<<endl;
+  os << "  Creation time: " << f.ctime << " Injection time: " << f.itime << " Arrival time: " << f.atime << " Phase: "<<f.ph<< endl;
+  os << "  VC: " << f.vc << endl;
+  return os;
+}
+
+Flit::Flit() 
+{  
+  Reset();
+}  
+
+void Flit::Reset() 
+{  
+  // cout<<"flit.cc 63"<<endl;
+  // cout<<"flit.cc 64"<<endl;
+  type      = ANY_TYPE;   // ANY_TYPE
+  // cout<<"flit.cc 65"<<endl;
+  vc        = -1 ;
+  cl        = -1 ;
+  head      = false ;
+  tail      = false ;
+  ctime     = -1 ;
+  itime     = -1 ;
+  atime     = -1 ;
+  id        = -1 ;
+  pid       = -1 ;
+  // cout<<"flit.cc 74"<<endl;
+  hops      = 0 ;
+  watch     = false ;
+  record    = false ;
+  intm = 0;
+  src = -1;
+  dest = -1;
+  pri = 0;
+  intm =-1;
+  ph = -1;
+  lm = local_misrouting::State();
+  data = 0;
+  // cout<<"flit.cc 84"<<endl;
+  // HANS: Additional entries
+  min = -1;
+  force_min = false;
+
+  global_min_route = true;
+  local_min_route = true;
+  isCounted = false;
+  
+  // cout<<"flit.cc 87"<<endl;
+  // cout<<"flit.cc 92"<<endl;
+  PB_flag = 0;
+  PB_status.clear();
+
+  queueTime.clear();
+  queueTimeType.clear();
+  
+  diar_cnt = 0;
+#ifdef DGB_ON
+  dgb_train = false;
+
+  h_min = -1;
+  h_non = -1;
+  q_min = -1;
+  q_non = -1;
+  q_min_global = -1;
+  q_non_global = -1;
+
+  q_count_at_2ndrouter = 0;
+  q_total_srcgrp = 0;
+
+  min_port = -1;
+  non_port = -1;
+  min_global_port = -1;
+  non_global_port = -1;
+
+  contention            = -1;
+  until_2ndrouter       = -1;
+  q_count_at_2ndrouter  = 0;
+  lat_start             = -1;
+  wire_s                = -1;
+  wire_total            = 0;
+
+  carry_learnset_intm = false;
+  carry_learnset_dest = false;
+
+
+#ifndef SINGLE_CYCLE
+  l_dest = nullptr;
+  l_intm = nullptr;
+  tail_flit = nullptr;
+  carry_qlobalq = false;
+  while (!globalq.empty()) globalq.pop();
+  while (!globalq_net.empty()) globalq_net.pop();
+#endif
+#endif
+}  
+
+Flit * Flit::New() {
+  Flit * f;
+  // cout<<"flit.cc 131"<<endl;
+  if(_free.empty()) {
+    // cout<<"flit.cc 133"<<endl;
+    f = new Flit;
+    _all.push(f);
+  } else {
+    // cout<<"flit.cc 137"<<endl;
+    f = _free.top();
+    //  cout<<"flit.cc 139"<<endl;
+    f->Reset();
+    //  cout<<"flit.cc 141"<<endl;
+    _free.pop();
+  }
+  // cout<<"flit.cc 140"<<endl;
+  return f;
+}
+
+void Flit::ReleaseLearnsets() {
+#if defined(DGB_ON) && !defined(SINGLE_CYCLE)
+  assert(carry_learnset_dest == (l_dest != nullptr));
+  assert(carry_learnset_intm == (l_intm != nullptr));
+  assert(!l_dest || l_dest != l_intm);
+  delete l_dest; delete l_intm;
+  l_dest = l_intm = nullptr;
+  carry_learnset_dest = carry_learnset_intm = false;
+#endif
+}
+
+void Flit::Free() {
+#ifndef SINGLE_CYCLE
+  ReleaseLearnsets();
+#endif
+  _free.push(this);
+}
+
+void Flit::FreeAll() {
+  while(!_all.empty()) {
+    delete _all.top();
+    _all.pop();
+  }
+}
